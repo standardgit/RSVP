@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Wedding RSVP Admin</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bg: '#F6F7F5',
+            text: '#1F2933',
+            accent: '#7C8F7A',
+            button: '#556B5D'
+          }
+        }
+      }
+    }
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    h1, h2 { font-family: 'Playfair Display', serif; }
+  </style>
+</head>
+
+<body class="bg-neutral-50 min-h-screen p-6">
+
+  <!-- LOGIN -->
+  <div id="login" class="max-w-sm mx-auto bg-white p-6 rounded-2xl shadow space-y-4">
+    <h1 class="text-2xl text-center">Admin Login</h1>
+
+    <input id="email" type="email" placeholder="Email"
+      class="w-full border rounded-xl px-4 py-2" />
+
+    <input id="password" type="password" placeholder="Password"
+      class="w-full border rounded-xl px-4 py-2" />
+
+    <button id="login-btn"
+      class="w-full bg-neutral-800 text-white py-2 rounded-xl">
+      Log in
+    </button>
+
+    <p id="login-error" class="text-sm text-red-600 hidden"></p>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dashboard" class="hidden max-w-5xl mx-auto space-y-8">
+
+    <div class="flex justify-between items-center">
+      <h1 class="text-3xl">RSVP Dashboard</h1>
+      <button id="logout"
+        class="text-sm text-neutral-600 underline">
+        Log out
+      </button>
+    </div>
+
+    <!-- STATS -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="bg-white p-6 rounded-2xl shadow">
+        <p class="text-neutral-500 text-sm">Attending</p>
+        <p id="attending-count" class="text-4xl font-light">0</p>
+      </div>
+      <div class="bg-white p-6 rounded-2xl shadow">
+        <p class="text-neutral-500 text-sm">Total Guests</p>
+        <p id="guest-count" class="text-4xl font-light">0</p>
+      </div>
+      <div class="bg-white p-6 rounded-2xl shadow">
+        <p class="text-neutral-500 text-sm">Declined</p>
+        <p id="declined-count" class="text-4xl font-light">0</p>
+      </div>
+    </div>
+
+    <!-- TABLE -->
+    <div class="bg-white rounded-2xl shadow overflow-x-auto">
+      <table class="w-full text-left">
+        <thead class="border-b text-sm text-neutral-500">
+          <tr>
+            <th class="p-4">Name</th>
+            <th class="p-4">Attending</th>
+            <th class="p-4">Guests</th>
+            <th class="p-4">Submitted</th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+
+  </div>
+
+<script>
+  // 🔑 SUPABASE CONFIG
+  const SUPABASE_URL = "https://eqjxdlveubouivryrmyk.supabase.co";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVxanhkbHZldWJvdWl2cnlybXlrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjgyMTc4NjAsImV4cCI6MjA4Mzc5Mzg2MH0.jdzoly14CnQX6G9fRm45sGzDs6CXaJv2qkaZfclHN7w";
+
+  const headers = {
+    "apikey": SUPABASE_ANON_KEY,
+    "Content-Type": "application/json"
+  };
+
+  const loginDiv = document.getElementById("login");
+  const dashboardDiv = document.getElementById("dashboard");
+
+  async function login() {
+    const email = document.getElementById("email").value;
+    const password = document.getElementById("password").value;
+
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ email, password })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      document.getElementById("login-error").textContent = data.error_description;
+      document.getElementById("login-error").classList.remove("hidden");
+      return;
+    }
+
+    localStorage.setItem("sb-token", data.access_token);
+    loadDashboard();
+  }
+
+  async function loadDashboard() {
+    const token = localStorage.getItem("sb-token");
+    if (!token) return;
+
+    loginDiv.classList.add("hidden");
+    dashboardDiv.classList.remove("hidden");
+
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rsvps?select=*`, {
+      headers: {
+        ...headers,
+        "Authorization": `Bearer ${token}`
+      }
+    });
+
+    const rows = await res.json();
+
+    let attending = 0;
+    let guests = 0;
+    let declined = 0;
+
+    const tbody = document.getElementById("table-body");
+    tbody.innerHTML = "";
+
+    rows.forEach(r => {
+      if (r.attending) {
+        attending++;
+        guests += r.guests + 1;
+      } else {
+        declined++;
+      }
+
+      tbody.innerHTML += `
+        <tr class="border-b">
+          <td class="p-4">${r.name}</td>
+          <td class="p-4">${r.attending ? "Yes" : "No"}</td>
+          <td class="p-4">${r.guests}</td>
+          <td class="p-4">${new Date(r.created_at).toLocaleDateString()}</td>
+        </tr>
+      `;
+    });
+
+    document.getElementById("attending-count").textContent = attending;
+    document.getElementById("guest-count").textContent = guests;
+    document.getElementById("declined-count").textContent = declined;
+  }
+
+  document.getElementById("login-btn").onclick = login;
+  document.getElementById("logout").onclick = () => {
+    localStorage.removeItem("sb-token");
+    location.reload();
+  };
+
+  loadDashboard();
+</script>
+
+</body>
+</html>
